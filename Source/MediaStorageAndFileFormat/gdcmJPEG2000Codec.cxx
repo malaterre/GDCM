@@ -855,7 +855,7 @@ std::pair<char *, size_t> JPEG2000Codec::DecodeByStreamsCommon(char *dummy_buffe
   opj_set_default_decoder_parameters(&parameters);
 
   const char jp2magic[] = "\x00\x00\x00\x0C\x6A\x50\x20\x20\x0D\x0A\x87\x0A";
-  if( memcmp( src, jp2magic, sizeof(jp2magic) ) == 0 )
+  if( file_length >= sizeof(jp2magic) && memcmp( src, jp2magic, sizeof(jp2magic) ) == 0 )
     {
     /* JPEG-2000 compressed image data ... sigh */
     // gdcmData/ELSCINT1_JP2vsJ2K.dcm
@@ -1694,7 +1694,7 @@ bool JPEG2000Codec::GetHeaderInfo(const char * dummy_buffer, size_t buf_size, Tr
   opj_set_default_decoder_parameters(&parameters);
 
   const char jp2magic[] = "\x00\x00\x00\x0C\x6A\x50\x20\x20\x0D\x0A\x87\x0A";
-  if( memcmp( src, jp2magic, sizeof(jp2magic) ) == 0 )
+  if( file_length >= sizeof(jp2magic) && memcmp( src, jp2magic, sizeof(jp2magic) ) == 0 )
     {
     /* JPEG-2000 compressed image data */
     // gdcmData/ELSCINT1_JP2vsJ2K.dcm
