@@ -135,6 +135,19 @@ void LookupTable::SetLUT(LookupTableType type, const unsigned char *array,
       return;
     }
     }
+  else
+    {
+    // An "incomplete" LUT (descriptor length != 256) skips the exact-size check
+    // above, but the descriptor entry count is attacker-controlled while the RGB
+    // buffer was sized by Allocate() for the sample depth (256*3 for 8-bit). A
+    // count larger than that fits makes the loops below write past RGB, so reject
+    // it here.
+    if( 3 * (size_t)Internal->Length[type] * (BitSample/8) > Internal->RGB.size() )
+      {
+      gdcmErrorMacro( "Invalid length for LUT data" );
+      return;
+      }
+    }
   // Too funny: 05115014-mr-siemens-avanto-syngo-with-palette-icone.dcm
   // There is pseudo PALETTE_COLOR LUT in the Icon, if one look carefully the LUT values
   // goes like this: 0, 1, 2, 3, 4, 5, 6, 7 ...
