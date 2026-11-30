@@ -51,7 +51,10 @@ std::istream &RoleSelectionSub::Read(std::istream &is)
   UIDLength = uidlength;
 
   char name[256];
-  gdcm_assert( uidlength < 256 );
+  // 'uidlength' is read from the (untrusted) PDU; reject a length that would
+  // overflow the fixed 256-byte stack buffer above. The former gdcm_assert was
+  // compiled out under NDEBUG, so shipped builds overflowed the stack here.
+  if( uidlength >= sizeof(name) ) { is.setstate( std::ios::failbit ); return is; }
   is.read( name, uidlength );
   Name = std::string(name,uidlength);
 
