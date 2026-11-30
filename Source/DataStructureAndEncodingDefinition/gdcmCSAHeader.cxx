@@ -1142,6 +1142,17 @@ bool CSAHeader::LoadFromDataElement(DataElement const &de)
       uint32_t len = item_xx[1]; // 2nd element
       if( item_xx[0] != item_xx[1] || item_xx[1] != item_xx[3] ) return false;
       gdcm_assert( item_xx[0] == item_xx[1] && item_xx[1] == item_xx[3] );
+      // 'len' comes straight from the untrusted CSA blob and nothing bounds it.
+      // When len == 0xFFFFFFFF, 'new char[len+1]' wraps to a 0-byte allocation and
+      // the next line's 'val[len] = 0' then writes far out of bounds. Reject any
+      // length that does not fit in the bytes remaining in the stream (mirroring the
+      // bounds checks in the J2K/RLE readers); this also rules out the len+1 wrap.
+      const std::streamoff cur = ss.tellg();
+      ss.seekg( 0, std::ios::end );
+      const std::streamoff endpos = ss.tellg();
+      ss.seekg( cur, std::ios::beg );
+      if( cur < 0 || endpos < cur
+        || len > static_cast<uint64_t>( endpos - cur ) ) return false;
       if( len )
         {
         char *val = new char[len+1];
