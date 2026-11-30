@@ -123,8 +123,10 @@ namespace gdcm
             }
             EntryType nNumCopies = *(this->_first + 1);
             typename SegmentMap::const_iterator ppSeg = ppHeadSeg;
-            while ( std::distance(ppHeadSeg, ppSeg) <nNumCopies ) {
-                gdcm_assert( ppSeg != instances.end() );
+            // stop at end(): nNumCopies is attacker-controlled and the map has a
+            // finite number of referenced segments, so the loop must not walk past
+            // the last one (the gdcm_assert below is compiled out under NDEBUG).
+            while ( ppSeg != instances.end() && std::distance(ppHeadSeg, ppSeg) <nNumCopies ) {
                 ppSeg->second->Expand(instances, expanded);
                 ++ppSeg;
             }
@@ -139,7 +141,11 @@ namespace gdcm
         using SegmentList = std::deque<Segment<EntryType> *>;
         SegmentList segments;
         const EntryType* raw_seg = raw_values;
-        while ( (std::distance(raw_values, raw_seg) * sizeof(EntryType)) <length ) {
+        const EntryType* const raw_end = raw_values + length / sizeof(EntryType);
+        while ( raw_seg < raw_end ) {
+            // need at least the opcode and the length word (raw_seg[0], raw_seg[1])
+            // before a segment can be classified/sized without reading past the end
+            if ( raw_seg + 2 > raw_end ) break;
             Segment<EntryType>* segment = nullptr;
             if ( *raw_seg == 0 ) {
                 segment = new DiscreteSegment<EntryType>(raw_seg);
@@ -149,6 +155,12 @@ namespace gdcm
                 segment = new IndirectSegment<EntryType>(raw_seg);
             }
             if ( segment ) {
+                // a segment whose declared extent runs past the buffer (or does
+                // not advance) would make Expand() read out of bounds; stop here.
+                if ( segment->Last() > raw_end || segment->Last() <= raw_seg ) {
+                    delete segment;
+                    break;
+                }
                 segments.push_back(segment);
                 raw_seg = segment->Last();
             } else {
