@@ -160,6 +160,7 @@ int PDBHeader::readprotocoldatablock(const char *input, size_t inputlen, bool ve
   (void)verbose;
   // First 4 bytes are the length (again)
   uint32_t len; // = *(const uint32_t*)input;
+  if( inputlen < sizeof(len) ) return 1; // need the 4-byte length prefix
   memcpy(&len, input, sizeof len);
   SwapperNoOp::SwapArray(&len,1);
   uint32_t offset = 4;
@@ -191,6 +192,11 @@ int PDBHeader::readprotocoldatablock(const char *input, size_t inputlen, bool ve
     }
   // Alright we need to check if the binary blob was padded, if padded we need to
   // discard the trailing \0 to please gzip:
+  // 'len' is read from the input and the equality tests above are evaluated in
+  // uint32_t, so they can wrap (e.g. len==0xFFFFFFFF with inputlen==4 satisfies
+  // len+4+1==inputlen). Validate the [offset,len) range against the real buffer
+  // before constructing the string, otherwise it reads far out of bounds.
+  if( offset > len || len > inputlen ) return 1;
   std::string str( input + offset, input + len );
   std::istringstream is( str );
 
