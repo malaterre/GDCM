@@ -41,7 +41,10 @@ std::istream &AbstractSyntax::Read(std::istream &is)
   ItemLength = itemlength;
 
   char name[256];
-  gdcm_assert( itemlength < 256 );
+  // 'itemlength' is read from the (untrusted) PDU; reject a length that would
+  // overflow the fixed 256-byte stack buffer above. The former gdcm_assert was
+  // compiled out under NDEBUG, so shipped builds overflowed the stack here.
+  if( itemlength >= sizeof(name) ) { is.setstate( std::ios::failbit ); return is; }
   is.read( name, itemlength );
   Name = std::string(name,itemlength);
 
