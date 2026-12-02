@@ -863,6 +863,11 @@ bool RLECodec::DecodeByStreams(std::istream &is, std::ostream &os)
     {
     RequestPlanarConfiguration = true;
     }
+  if( numSegments == 0 )
+    {
+    gdcmErrorMacro( "Invalid number of segments: 0" );
+    return false;
+    }
   length /= numSegments;
   for(unsigned long i = 0; i<numSegments; ++i)
     {
