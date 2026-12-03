@@ -33,6 +33,7 @@ set(DSED_TEST_SRCS
   TestElement1.cxx
   #TestExplicitDataElement.cxx
   TestFile.cxx
+  TestFileMetaInformationTruncated.cxx
   TestFileSet.cxx
   TestFragment.cxx
   #TestImplicitDataElement.cxx

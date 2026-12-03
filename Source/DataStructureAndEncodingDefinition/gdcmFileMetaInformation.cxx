@@ -358,6 +358,24 @@ void FileMetaInformation::FillFromDataSet(DataSet const &ds)
   gdcm_assert( !IsEmpty() );
 }
 
+// A value longer than what is left in the stream cannot be read. Find out
+// before allocating it: a bogus Value Length would otherwise reserve up to
+// 4GB only for the read to fail. In that case the stream is left as the short
+// read would have left it. Streams that cannot seek are not checked.
+static bool IsValueInStream(std::istream &is, const VL &vl)
+{
+  const std::streampos cur = is.tellg();
+  if( cur == std::streampos(-1) ) return true;
+  is.seekg( 0, std::ios::end );
+  const std::streampos end = is.tellg();
+  is.clear();
+  is.seekg( cur, std::ios::beg );
+  if( end == std::streampos(-1) ) return true;
+  if( static_cast<uint64_t>(end - cur) >= static_cast<uint32_t>(vl) ) return true;
+  is.setstate( std::ios::eofbit | std::ios::failbit );
+  return false;
+}
+
 // FIXME
 // This code should clearly be rewritten with some template meta-programming to
 // enable reuse of code...
@@ -414,13 +432,18 @@ bool ReadExplicitDataElement(std::istream &is, ExplicitDataElement &de)
     }
   //gdcmDebugMacro( "VL : " << vl );
   // Read the Value
-  ByteValue *bv = nullptr;
+  SmartPointer<ByteValue> bv;
   if( vr == VR::SQ )
     {
     gdcm_assert(0 && "Should not happen");
     return false;
     }
   else if( vl.IsUndefined() )
+    {
+    gdcm_assert(0 && "Should not happen");
+    return false;
+    }
+  else if( !IsValueInStream(is, vl) )
     {
     gdcm_assert(0 && "Should not happen");
     return false;
@@ -481,8 +504,13 @@ bool ReadImplicitDataElement(std::istream &is, ImplicitDataElement &de)
     gdcm_assert(0 && "Should not happen");
     return false;
     }
-  ByteValue *bv = nullptr;
+  SmartPointer<ByteValue> bv;
   if( vl.IsUndefined() )
+    {
+    gdcm_assert(0 && "Should not happen");
+    return false;
+    }
+  else if( !IsValueInStream(is, vl) )
     {
     gdcm_assert(0 && "Should not happen");
     return false;
