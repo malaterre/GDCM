@@ -13,6 +13,8 @@
 =========================================================================*/
 #include "gdcmImageCodec.h"
 #include "gdcmImage.h"
+#include "gdcmSequenceOfFragments.h"
+#include "gdcmSmartPointer.h"
 
 #include <iostream>
 #include <vector>
@@ -28,7 +30,7 @@ void MakeImage(gdcm::Image &image, gdcm::PixelFormat const &pf, unsigned int pc,
   image.SetNumberOfDimensions( 2 );
   image.SetDimensions( dims );
   image.SetPixelFormat( pf );
-  image.SetPlanarConfiguration( pc );
+  image.SetPlanarConfiguration( pc ); // once the syntax is RLE only 0 is accepted
   image.SetPhotometricInterpretation( pi );
   image.SetTransferSyntax( ts );
 }
@@ -77,6 +79,76 @@ int TestBitsStored()
   return ret;
 }
 
+// The six RGB pixels as an RLE frame, made by hand (PS 3.5 annex G): one segment for
+// each byte of R, then G, then B, the most significant byte first.
+template <typename T>
+std::vector<char> MakeRLEFrame(const std::vector<T> &values)
+{
+  const size_t nsegments = 3 * sizeof(T);
+  std::vector<char> frame( 64 + 8 * nsegments );
+  frame[0] = (char)nsegments;
+  for( size_t s = 0; s < nsegments; ++s )
+    {
+    const size_t offset = 64 + 8 * s;
+    frame[4 + 4 * s] = (char)offset;
+    const size_t sample = s / sizeof(T);
+    const size_t shift = 8 * (sizeof(T) - 1 - s % sizeof(T));
+    for( size_t row = 0; row < 2; ++row )
+      {
+      frame[offset + 4 * row] = 2; // three bytes follow
+      for( size_t col = 0; col < 3; ++col )
+        {
+        frame[offset + 4 * row + 1 + col] = (char)(values[3 * (3 * row + col) + sample] >> shift);
+        }
+      }
+    }
+  return frame;
+}
+
+template <typename T>
+int TestRLEColor()
+{
+  // Every byte is different:
+  std::vector<T> values;
+  unsigned char byte = 0;
+  for( size_t i = 0; i < 18; ++i )
+    {
+    T value = 0;
+    for( size_t k = 0; k < sizeof(T); ++k ) value = (T)((value << 8) | ++byte);
+    values.push_back( value );
+    }
+  const std::vector<char> frame = MakeRLEFrame( values );
+  gdcm::SmartPointer<gdcm::SequenceOfFragments> sq = new gdcm::SequenceOfFragments;
+  gdcm::Fragment fragment;
+  fragment.SetByteValue( frame.data(), (uint32_t)frame.size() );
+  sq->AddFragment( fragment );
+  gdcm::DataElement pixeldata( gdcm::Tag(0x7fe0,0x0010) );
+  pixeldata.SetValue( *sq );
+
+  // Planar configuration 1, all of R, then G, then B:
+  std::vector<T> planes;
+  for( size_t i = 0; i < 18; ++i )
+    {
+    planes.push_back( values[3 * (i % 6) + i / 6] );
+    }
+  int ret = 0;
+  const unsigned short ba = (unsigned short)(8 * sizeof(T));
+  for( unsigned int pc = 0; pc < 2; ++pc )
+    {
+    gdcm::Image image;
+    MakeImage( image, gdcm::PixelFormat(3, ba, ba, (unsigned short)(ba - 1), 0), pc,
+      gdcm::PhotometricInterpretation::RGB, gdcm::TransferSyntax::RLELossless );
+    image.SetDataElement( pixeldata );
+    if( image.GetPlanarConfiguration() != pc || !CheckBuffer( image, pc ? planes : values ) )
+      {
+      std::cerr << "Wrong pixels: RLE, RGB, " << ba << " bits allocated, planar configuration "
+        << pc << std::endl;
+      ++ret;
+      }
+    }
+  return ret;
+}
+
 }
 
 int TestImageCodec(int argc, char *argv[])
@@ -84,5 +156,9 @@ int TestImageCodec(int argc, char *argv[])
   (void)argc;
   (void)argv;
 
-  return TestBitsStored();
+  int ret = TestBitsStored();
+  ret += TestRLEColor<uint8_t>();
+  ret += TestRLEColor<uint16_t>();
+  ret += TestRLEColor<uint32_t>();
+  return ret;
 }
