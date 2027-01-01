@@ -265,6 +265,9 @@ bool ImageCodec::DoPlanarConfiguration(std::istream &is, std::ostream &os)
   //gdcm_assert( image.GetNumberOfDimensions() == 3 );
   gdcm_assert( buf_size % 3 == 0 );
   unsigned long size = (unsigned long)buf_size/3;
+  // A sample can be more than one byte, move it as a whole:
+  const unsigned int nbytes = PF.GetBitsAllocated() > 8 ? PF.GetBitsAllocated() / 8 : 1;
+  gdcm_assert( size % nbytes == 0 );
   char *copy = new char[ (unsigned int)buf_size ];
   //memmove( copy, dummy_buffer, buf_size);
 
@@ -273,11 +276,11 @@ bool ImageCodec::DoPlanarConfiguration(std::istream &is, std::ostream &os)
   const char *b = dummy_buffer /*copy*/ + size + size;
 
   char *p = copy /*dummy_buffer*/;
-  for (unsigned long j = 0; j < size; ++j)
+  for (unsigned long j = 0; j < size / nbytes; ++j)
     {
-    *(p++) = *(r++);
-    *(p++) = *(g++);
-    *(p++) = *(b++);
+    for (unsigned int k = 0; k < nbytes; ++k) *(p++) = *(r++);
+    for (unsigned int k = 0; k < nbytes; ++k) *(p++) = *(g++);
+    for (unsigned int k = 0; k < nbytes; ++k) *(p++) = *(b++);
     }
   delete[] dummy_buffer /*copy*/;
 
@@ -325,40 +328,48 @@ bool ImageCodec::DoPaddedCompositePixelCode(std::istream &is, std::ostream &os)
 
   gdcm_assert( !(buf_size % 2) );
   bool ret = true;
-  if( GetPixelFormat().GetBitsAllocated() == 16 )
+  // The segments follow the composite pixel code (PS 3.5 G.2): all bytes of the
+  // first sample, then those of the second one. So work on one sample at a time:
+  const unsigned int nsamples = GetPixelFormat().GetSamplesPerPixel() == 3 ? 3 : 1;
+  const size_t plane_size = buf_size / nsamples;
+  for(unsigned int s = 0; s < nsamples; ++s)
     {
-    for(size_t i = 0; i < buf_size/2; ++i)
+    const char *plane = dummy_buffer + s * plane_size;
+    if( GetPixelFormat().GetBitsAllocated() == 16 )
       {
+      for(size_t i = 0; i < plane_size/2; ++i)
+        {
 #ifdef GDCM_WORDS_BIGENDIAN
-      os.write( dummy_buffer+i, 1 );
-      os.write( dummy_buffer+i+buf_size/2, 1 );
+        os.write( plane+i, 1 );
+        os.write( plane+i+plane_size/2, 1 );
 #else
-      os.write( dummy_buffer+i+buf_size/2, 1 );
-      os.write( dummy_buffer+i, 1 );
+        os.write( plane+i+plane_size/2, 1 );
+        os.write( plane+i, 1 );
 #endif
+        }
       }
-    }
-  else if( GetPixelFormat().GetBitsAllocated() == 32 )
-    {
-  gdcm_assert( !(buf_size % 4) );
-    for(size_t i = 0; i < buf_size/4; ++i)
+    else if( GetPixelFormat().GetBitsAllocated() == 32 )
       {
+      gdcm_assert( !(plane_size % 4) );
+      for(size_t i = 0; i < plane_size/4; ++i)
+        {
 #ifdef GDCM_WORDS_BIGENDIAN
-      os.write( dummy_buffer+i, 1 );
-      os.write( dummy_buffer+i+1*buf_size/4, 1 );
-      os.write( dummy_buffer+i+2*buf_size/4, 1 );
-      os.write( dummy_buffer+i+3*buf_size/4, 1 );
+        os.write( plane+i, 1 );
+        os.write( plane+i+1*plane_size/4, 1 );
+        os.write( plane+i+2*plane_size/4, 1 );
+        os.write( plane+i+3*plane_size/4, 1 );
 #else
-      os.write( dummy_buffer+i+3*buf_size/4, 1 );
-      os.write( dummy_buffer+i+2*buf_size/4, 1 );
-      os.write( dummy_buffer+i+1*buf_size/4, 1 );
-      os.write( dummy_buffer+i, 1 );
+        os.write( plane+i+3*plane_size/4, 1 );
+        os.write( plane+i+2*plane_size/4, 1 );
+        os.write( plane+i+1*plane_size/4, 1 );
+        os.write( plane+i, 1 );
 #endif
+        }
       }
-    }
-  else
-    {
-    ret = false;
+    else
+      {
+      ret = false;
+      }
     }
   delete[] dummy_buffer;
   return ret;
@@ -583,28 +594,28 @@ bool ImageCodec::DoOverlayCleanup(std::istream &is, std::ostream &os)
     }
   else if (PF.GetBitsAllocated() == 32) {
     // pmask : to mask the 'unused bits' (may contain overlays)
-    uint16_t pmask = 0xffff;
-    pmask = (uint16_t)(pmask >> (PF.GetBitsAllocated() - PF.GetBitsStored()));
+    uint32_t pmask = 0xffffffff;
+    pmask = (uint32_t)(pmask >> (PF.GetBitsAllocated() - PF.GetBitsStored()));
 
     if (PF.GetPixelRepresentation()) {
       // smask : to check the 'sign' when BitsStored != BitsAllocated
-      uint16_t smask = 0x0001;
-      smask = (uint16_t)(smask << (16 - (PF.GetBitsAllocated() -
+      uint32_t smask = 0x00000001;
+      smask = (uint32_t)(smask << (32 - (PF.GetBitsAllocated() -
                                          PF.GetBitsStored() + 1)));
       // nmask : to propagate sign bit on negative values
-      int16_t nmask = (int16_t)0x8000;
+      int32_t nmask = (int32_t)0x80000000;
       nmask =
-          (int16_t)(nmask >> (PF.GetBitsAllocated() - PF.GetBitsStored() - 1));
+          (int32_t)(nmask >> (PF.GetBitsAllocated() - PF.GetBitsStored() - 1));
 
-      uint16_t c;
-      while (is.read((char *)&c, 2)) {
-        c = (uint16_t)(c >> (PF.GetBitsStored() - PF.GetHighBit() - 1));
+      uint32_t c;
+      while (is.read((char *)&c, 4)) {
+        c = (uint32_t)(c >> (PF.GetBitsStored() - PF.GetHighBit() - 1));
         if (c & smask) {
-          c = (uint16_t)(c | nmask);
+          c = (uint32_t)(c | nmask);
         } else {
           c = c & pmask;
         }
-        os.write((char *)&c, 2);
+        os.write((char *)&c, 4);
       }
     } else  // Pixel are unsigned
     {
@@ -612,13 +623,13 @@ bool ImageCodec::DoOverlayCleanup(std::istream &is, std::ostream &os)
       // If we called it for each value then conversion would be extremely slow.
       // Therefore we read/mask/write 1024 values at once.
       const unsigned int bufferSize = 1024;
-      std::vector<uint16_t> buffer(bufferSize);
+      std::vector<uint32_t> buffer(bufferSize);
       while (is) {
-        is.read((char *)buffer.data(), bufferSize * sizeof(uint16_t));
+        is.read((char *)buffer.data(), bufferSize * sizeof(uint32_t));
         std::streamsize bytesRead = is.gcount();
-        std::vector<uint16_t>::iterator validBufferEnd =
-            buffer.begin() + bytesRead / sizeof(uint16_t);
-        for (std::vector<uint16_t>::iterator it = buffer.begin();
+        std::vector<uint32_t>::iterator validBufferEnd =
+            buffer.begin() + bytesRead / sizeof(uint32_t);
+        for (std::vector<uint32_t>::iterator it = buffer.begin();
              it != validBufferEnd; ++it) {
           *it = ((*it >> (PF.GetBitsStored() - PF.GetHighBit() - 1)) & pmask);
         }
