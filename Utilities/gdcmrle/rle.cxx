@@ -307,7 +307,8 @@ int rle_encoder::encode_row_internal( byte * dest, int destlen, const byte * sou
       // Test first we are allowed to write two bytes:
       if( pout + 1 + 1 > dest + destlen ) return -1;
       *pout = (char)(-count + 1);
-      assert( *pout <= -1 && *pout >= -127 );
+      // char is unsigned on some platforms, such as Linux on ARM:
+      assert( (signed char)*pout <= -1 && (signed char)*pout >= -127 );
       ++pout;
       *pout = *pin;
       ++pout;

@@ -274,8 +274,9 @@ ptrdiff_t rle_encode(char *output, size_t outputlength, const char *input, size_
       // Test first we are allowed to write two bytes:
       if( pout + 1 + 1 > output + outputlength ) return -1;
       *pout = (char)(-count + 1);
-      gdcm_assert( /**pout != -128 &&*/ 1 - *pout == count );
-      gdcm_assert( *pout <= -1 && *pout >= -127 );
+      // char is unsigned on some platforms, such as Linux on ARM:
+      gdcm_assert( /**pout != -128 &&*/ 1 - (signed char)*pout == count );
+      gdcm_assert( (signed char)*pout <= -1 && (signed char)*pout >= -127 );
       ++pout;
       *pout = *pin;
       ++pout;
