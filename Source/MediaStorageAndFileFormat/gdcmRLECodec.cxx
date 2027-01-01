@@ -88,6 +88,14 @@ public:
       // We just check that we are indeed at the proper position start+64
       return true;
     }
+  void Write(std::ostream &os) const
+    {
+      uint32_t buffer[16];
+      buffer[0] = NumSegments;
+      memcpy(&buffer[1], Offset, sizeof(uint32_t) * 15);
+      SwapperNoOp::SwapArray(buffer, 16); // always little endian
+      os.write(reinterpret_cast<const char *>(buffer), sizeof(buffer));
+    }
   void Print(std::ostream &os) 
     {
       os << "NumSegments:" << NumSegments << "\n";
@@ -596,7 +604,7 @@ bool RLECodec::Code(DataElement const &in, DataElement &out)
     header.SetOffset(MaxNumSegments, 0);
     std::stringstream os;
     //header.Print( std::cout );
-    os.write((char*)&header,sizeof(header));
+    header.Write( os );
     std::string str = os.str() + datastr;
     gdcm_assert( !str.empty() );
     Fragment frag;
