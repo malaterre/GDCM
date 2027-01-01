@@ -24,7 +24,7 @@ template<> struct TypeToPixelFormat<float> { enum { Type = gdcm::PixelFormat::FL
 template<> struct TypeToPixelFormat<short> { enum { Type = gdcm::PixelFormat::INT16 }; };
 template<> struct TypeToPixelFormat<unsigned short> { enum { Type = gdcm::PixelFormat::UINT16 }; };
 template<> struct TypeToPixelFormat<unsigned char> { enum { Type = gdcm::PixelFormat::UINT8 }; };
-template<> struct TypeToPixelFormat<char> { enum { Type = gdcm::PixelFormat::INT8 }; };
+template<> struct TypeToPixelFormat<signed char> { enum { Type = gdcm::PixelFormat::INT8 }; };
 template<> struct TypeToPixelFormat<int> { enum { Type = gdcm::PixelFormat::INT32 }; };
 
 template <typename input_pixel, typename output_pixel>
@@ -165,7 +165,7 @@ int TestRescaler2(int, char *[])
     // Case 6. unsigned char:
     if( !TestRescaler2Func<unsigned char,unsigned char>(intercept,slope,8,8,0,true) ) return 1;
     // Case 7. char
-    if( !TestRescaler2Func<unsigned char,char>(intercept,slope,8,7,0,false) ) return 1;
+    if( !TestRescaler2Func<unsigned char,signed char>(intercept,slope,8,7,0,false) ) return 1;
     }
 
     {
@@ -179,9 +179,9 @@ int TestRescaler2(int, char *[])
     // Case 10. best fit
     if( !TestRescaler2Func<short,short>(intercept, slope,16,12,1,true) ) return 1;
     // Case 11. unsigned char:
-    if( !TestRescaler2Func<char,char>(intercept,slope,8,8,1,true) ) return 1;
+    if( !TestRescaler2Func<signed char,signed char>(intercept,slope,8,8,1,true) ) return 1;
     // Case 12. char
-    if( !TestRescaler2Func<char,char>(intercept,slope,8,7,1,true) ) return 1;
+    if( !TestRescaler2Func<signed char,signed char>(intercept,slope,8,7,1,true) ) return 1;
     }
 
     {
